@@ -434,7 +434,7 @@
       <a href="contactame.html">Contactos</a>
     </nav>
     <div class="user-panel" id="user-panel">
-      <!-- Aquí se renderiza dinámicamente el usuario y el botón de cerrar sesión -->
+      <!-- Se carga dinámicamente -->
     </div>
   </header>
 
@@ -502,7 +502,7 @@
   <!-- Firebase SDKs y Lógica del Sistema -->
   <script type="module">
       import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-      import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+      import { getAuth, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
       import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
       // Configuración de Firebase de BLACK SOUL
@@ -519,11 +519,13 @@
       const auth = getAuth(app);
       const db = getFirestore(app);
 
+      setPersistence(auth, browserLocalPersistence).catch((error) => console.error(error));
+
       let usuarioActual = null;
       const navLogin = document.getElementById('nav-login');
       const userPanel = document.getElementById('user-panel');
 
-      // Verificar si el usuario ha iniciado sesión
+      // Manejo de estado de sesión SIN expulsar al visitante
       onAuthStateChanged(auth, (user) => {
           if (user) {
               usuarioActual = user;
@@ -538,7 +540,7 @@
                   try {
                       await signOut(auth);
                       localStorage.removeItem('blacksoul_cart');
-                      window.location.href = "login.html";
+                      window.location.reload();
                   } catch (error) {
                       console.error("Error al cerrar sesión:", error);
                   }
@@ -547,13 +549,11 @@
           } else {
               usuarioActual = null;
               if (navLogin) navLogin.style.display = 'block';
-              userPanel.innerHTML = `<span>No has iniciado sesión</span>`;
-              alert("Debes iniciar sesión para poder comprar en BLACK SOUL.");
-              window.location.href = "login.html";
+              userPanel.innerHTML = ''; // Limpia el panel si no hay usuario
           }
       });
 
-      // Cargar productos desde Firebase Firestore de forma directa y segura (sin requerir índices)
+      // Cargar productos en el catálogo público
       async function cargarProductosFirebase() {
           try {
               const querySnapshot = await getDocs(collection(db, "productos"));
@@ -570,7 +570,6 @@
                   let catTexto = producto.categoria ? producto.categoria.toLowerCase() : "";
                   let contenedor = null;
 
-                  // Relacionar texto de Firestore con los IDs de las grillas del HTML
                   if (catTexto.includes("camiseta") || catTexto.includes("top")) {
                       contenedor = document.getElementById('grid-Camisetas');
                   } else if (catTexto.includes("chaqueta") || catTexto.includes("abrigo") || catTexto.includes("chaleco")) {
@@ -581,7 +580,6 @@
                       contenedor = document.getElementById('grid-Accesorios');
                   }
 
-                  // Si no encuentra coincidencia exacta, lo manda a la primera grilla para asegurar visibilidad
                   if (!contenedor) {
                       contenedor = document.querySelector('.productos-grid');
                   }
@@ -624,9 +622,10 @@
       openCartBtn.addEventListener('click', () => cartModal.classList.add('active'));
       closeCartBtn.addEventListener('click', () => cartModal.classList.remove('active'));
 
+      // Único lugar donde se valida si el usuario está conectado
       window.addToCart = function(id, title, price, imageUrl) {
           if (!usuarioActual) {
-              alert("Por favor inicia sesión para agregar productos al carrito.");
+              alert("Por favor, debes iniciar sesión para agregar productos al carrito.");
               window.location.href = "login.html";
               return;
           }
